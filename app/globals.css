@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+/*
+ * Tokens resolve to runtime CSS variables generated from lib/personas.ts (see lib/themeCss.ts),
+ * so switching vibe is an attribute change on <html>, never a re-render of colors.
+ */
+@theme inline {
+  --color-ink: var(--ink);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-sage: var(--sage);
+  --color-amber: var(--amber);
+  --color-coral: var(--coral);
+  --color-sage-soft: color-mix(in srgb, var(--sage) 13%, transparent);
+  --color-amber-soft: color-mix(in srgb, var(--amber) 13%, transparent);
+  --color-coral-soft: color-mix(in srgb, var(--coral) 13%, transparent);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+
+  --font-sans: var(--f-body);
+  --font-display: var(--f-display);
+  --font-num: var(--f-num);
+
+  --radius-card: var(--r-card);
+}
+
+body {
+  background: var(--ink);
+  color: var(--fg);
+  transition: background-color 0.4s ease, color 0.4s ease;
+}
+
+input[type="range"] { accent-color: var(--accent); }
+
+.recharts-wrapper *:focus { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
