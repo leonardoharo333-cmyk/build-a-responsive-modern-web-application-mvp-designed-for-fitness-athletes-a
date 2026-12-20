@@ -53,6 +53,14 @@ and Resend to get sign-in, synced history, Plus billing and reminders. See
 (check-in, readiness, all flags, Rest-Day Permission, streak pausing, `/method`, Support) is
 free and never paywalled.
 
+## Imagery
+
+The dashboard and check-in scenes in `public/images/scenes/` are original illustrations generated
+from each vibe's palette (`npm run images`, see `scripts/generate-imagery.ts`). Which scene shows
+is decided by `lib/imagery.ts`: training imagery only on a Green day with no flags; illness or Red
+shows rest; a low-energy signal shows food and water. To use licensed photography instead, replace
+the files keeping the same names and 1600×500 size.
+
 ## Stack
 
 Next.js 15 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Recharts, Lucide icons.

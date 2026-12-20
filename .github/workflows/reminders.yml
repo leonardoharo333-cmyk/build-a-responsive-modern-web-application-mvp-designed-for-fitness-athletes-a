@@ -1,6 +1,8 @@
-# Hourly trigger for check-in reminders. Each user's reminder fires in the hour after their
-# chosen local time, so the job must run hourly. (Vercel Hobby crons run once a day only;
-# on Vercel Pro you can use a vercel.json cron instead and delete this workflow.)
+# Hourly trigger for check-in reminders. Each user's reminder goes out on the first run within
+# 90 minutes after their chosen local time (once per day), so the job must run hourly.
+# Vercel Hobby crons run at most once a day and can't do this; on Vercel Pro you can use a
+# vercel.json cron instead and delete this workflow. See docs/SETUP.md → Reminder scheduler.
+# Note: GitHub pauses schedules in repos with no commits for 60 days; re-enable under Actions.
 #
 # Repository secrets needed: SITE_URL (e.g. https://steady.example.com) and CRON_SECRET.
 # The job does nothing until both are set.

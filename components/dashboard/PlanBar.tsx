@@ -35,6 +35,14 @@ export function PlanBar({ model, showWindow = true }: { model: DashboardModel; s
           </button>
         </p>
       )}
+      {acct.notice && (
+        <p role="status" className="flex items-start justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted" data-testid="import-notice">
+          <span>{acct.notice}</span>
+          <button onClick={acct.dismissNotice} className="text-xs underline">
+            Dismiss
+          </button>
+        </p>
+      )}
       {acct.loadError && (
         <p role="status" className="flex items-start gap-2 rounded-xl border border-amber/40 bg-amber-soft px-3 py-2 text-sm text-fg">
           <CloudOff className="mt-0.5 h-4 w-4 shrink-0 text-amber" aria-hidden />

@@ -1,7 +1,7 @@
 /** Daily reminder job, with I/O injected so it is testable without a database or mail provider. */
 import type { Mailer } from "@/lib/mailer";
 import { reminderEmail } from "./email";
-import { reminderDue, type ReminderProfile } from "./schedule";
+import { REMINDER_WINDOW_MINUTES, reminderDue, type ReminderProfile } from "./schedule";
 
 export type RunProfile = ReminderProfile & { vibe: string };
 
@@ -33,7 +33,7 @@ export async function runDailyReminders(deps: ReminderDeps): Promise<RunSummary>
   const skipped: Record<string, number> = {};
   const due: { p: RunProfile; date: string }[] = [];
   for (const p of profiles) {
-    const r = reminderDue(p, deps.now, deps.windowMinutes ?? 60);
+    const r = reminderDue(p, deps.now, deps.windowMinutes ?? REMINDER_WINDOW_MINUTES);
     if (r.due) due.push({ p, date: r.localDate });
     else skipped[r.reason] = (skipped[r.reason] ?? 0) + 1;
   }

@@ -29,6 +29,7 @@ import { isSupabaseConfigured } from "./env";
 const GUEST_KEY = "steady.checkins.v1"; // signed-out / demo check-ins (unchanged from the MVP)
 const SETTINGS_KEY = "steady.settings.v1";
 const UI_KEY = "steady.ui.v1";
+const IMPORT_ON_SIGN_IN_KEY = "steady.importOnSignIn.v1"; // set on /login before auth
 const deviceKey = (uid: string) => `steady.device.${uid}.v1`; // per-user unsynced queue
 
 /** Cloud history loaded per session: 90-day views + 28 days of ACWR look-back. */
@@ -54,6 +55,8 @@ export interface StoreState {
   guestImportable: number;
   settings: Settings;
   loadError: string | null;
+  /** One-off informational message (e.g. "Added 5 check-ins from this browser"). */
+  notice: string | null;
 }
 
 // ------------------------------------------------------------------ local helpers
@@ -128,6 +131,7 @@ const SERVER_STATE: StoreState = {
   guestImportable: 0,
   settings: DEFAULT_SETTINGS,
   loadError: null,
+  notice: null,
 };
 
 let state: StoreState = SERVER_STATE;
@@ -209,6 +213,15 @@ async function loadCloud(userId: string) {
   const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (profile.follow_device_timezone && deviceTz && deviceTz !== profile.timezone) {
     void updateProfilePrefs({ timezone: deviceTz });
+  }
+  // Merge pre-sign-in check-ins if the user opted in on /login.
+  if (readJSON(IMPORT_ON_SIGN_IN_KEY, false)) {
+    setImportOnSignIn(false);
+    if (state.guestImportable > 0) {
+      const r = await importGuest();
+      set({ notice: importNotice(r) });
+      return;
+    }
   }
   // Auto-sync anything queued on this device once the plan allows it.
   if (state.mode === "cloud" && state.pendingSync > 0) void syncDeviceQueue();
@@ -328,12 +341,36 @@ async function syncDeviceQueue(): Promise<number> {
   return data.length;
 }
 
+export interface ImportResult {
+  added: number;
+  /** Dates already in the account: the account's copy was kept. */
+  skipped: number;
+}
+
+/** Real (non-demo) check-ins saved in this browser while signed out. Safe to call before sign-in. */
+export function countGuestCheckIns(): number {
+  if (typeof window === "undefined") return 0;
+  return guestCheckIns().filter((c) => !isDemo(c)).length;
+}
+
+/** Ask the store to merge this browser's check-ins right after the next sign-in completes. */
+export function setImportOnSignIn(on: boolean) {
+  if (on) writeJSON(IMPORT_ON_SIGN_IN_KEY, true);
+  else {
+    try {
+      window.localStorage.removeItem(IMPORT_ON_SIGN_IN_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 /** Move real check-ins saved while signed out into this account (device queue, then sync). */
-async function importGuest(): Promise<number> {
+async function importGuest(): Promise<ImportResult> {
   const uid = state.userId;
-  if (!uid) return 0;
+  if (!uid) return { added: 0, skipped: 0 };
   const guest = guestCheckIns().filter((c) => !isDemo(c));
-  if (!guest.length) return 0;
+  if (!guest.length) return { added: 0, skipped: 0 };
   const existing = readJSON<CheckIn[]>(deviceKey(uid), []);
   const cloudDates = new Set(cloudCheckIns.map((c) => c.date));
   const fresh = guest.filter((c) => !cloudDates.has(c.date)); // never overwrite synced days
@@ -341,7 +378,13 @@ async function importGuest(): Promise<number> {
   writeJSON(GUEST_KEY, guestCheckIns().filter(isDemo));
   recomputeSignedIn();
   if (state.mode === "cloud") await syncDeviceQueue();
-  return fresh.length;
+  return { added: fresh.length, skipped: guest.length - fresh.length };
+}
+
+function importNotice(r: ImportResult): string {
+  const n = (k: number) => `${k} check-in${k === 1 ? "" : "s"}`;
+  const where = state.mode === "cloud" ? "to your account" : "to your account on this device (they'll sync with Plus)";
+  return `Added ${n(r.added)} from this browser ${where}.${r.skipped ? (r.skipped === 1 ? " 1 was for a day already in your account, so your account's version was kept." : ` ${r.skipped} were for days already in your account, so your account's versions were kept.`) : ""}`;
 }
 
 function loadDemo(list: CheckIn[]) {
@@ -420,14 +463,21 @@ export function useSettings() {
   return { settings: s.settings, update };
 }
 
+async function importGuestWithNotice(): Promise<ImportResult> {
+  const r = await importGuest();
+  set({ notice: importNotice(r) });
+  return r;
+}
+
 export function useAccount() {
   const s = useStore();
   return {
     ...s,
+    dismissNotice: () => set({ notice: null }),
     refresh,
     signOut,
     syncDeviceQueue,
-    importGuest,
+    importGuest: importGuestWithNotice,
     updateProfilePrefs,
   };
 }

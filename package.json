@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "check:contrast": "tsx scripts/check-contrast.ts",
     "test": "tsx --test tests/*.test.ts",
-    "test:db": "tsx --test tests/db-rls.test.ts"
+    "test:db": "tsx --test tests/db-rls.test.ts",
+    "images": "tsx scripts/generate-imagery.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

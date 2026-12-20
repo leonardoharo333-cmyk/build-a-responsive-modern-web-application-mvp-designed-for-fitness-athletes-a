@@ -70,11 +70,16 @@ export type DueResult =
   | { due: true; localDate: string }
   | { due: false; reason: "disabled" | "not-email" | "no-plan" | "bad-timezone" | "day-off" | "not-yet" | "quiet-hours" | "already-sent" | "no-email"; localDate?: string };
 
+/** Hourly trigger + 30 min of slack for late or skipped runs (GitHub/Vercel schedules drift). */
+export const REMINDER_WINDOW_MINUTES = 90;
+
 /**
- * @param windowMinutes how often the cron runs. A reminder set for 08:00 is sent by the
- *   first run in [08:00, 08:00 + window). Hourly cron → window 60.
+ * A reminder set for 08:00 (user's local time) is sent by the first run in
+ * [08:00, 08:00 + window). `last_reminded_on` makes it at most once per local day, so the window
+ * can be wider than the trigger interval without double-sending: a run that's late or skipped
+ * is caught by the next one instead of silently dropping that day's reminder.
  */
-export function reminderDue(p: ReminderProfile, now: Date, windowMinutes = 60): DueResult {
+export function reminderDue(p: ReminderProfile, now: Date, windowMinutes = REMINDER_WINDOW_MINUTES): DueResult {
   if (!p.reminder_enabled) return { due: false, reason: "disabled" };
   if (p.reminder_channel !== "email") return { due: false, reason: "not-email" };
   if (!p.email) return { due: false, reason: "no-email" };

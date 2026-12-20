@@ -10,6 +10,16 @@ import { isSupabaseConfigured, publicEnv } from "@/lib/env";
 export async function middleware(request: NextRequest) {
   if (!isSupabaseConfigured) return NextResponse.next();
 
+  // If the emailRedirectTo URL isn't in Supabase's allow-list, Supabase falls back to the Site URL
+  // and the PKCE ?code= lands on "/" (or another page) where nothing exchanges it. Forward it.
+  const { pathname, searchParams } = request.nextUrl;
+  if (searchParams.has("code") && !pathname.startsWith("/auth/") && !pathname.startsWith("/api/")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/auth/callback";
+    if (!url.searchParams.has("next")) url.searchParams.set("next", pathname === "/" ? "/" : pathname);
+    return NextResponse.redirect(url);
+  }
+
   let response = NextResponse.next({ request });
   const supabase = createServerClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
     cookies: {

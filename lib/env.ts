@@ -10,7 +10,16 @@ export const publicEnv = {
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
   siteUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, ""),
   priceLabel: process.env.NEXT_PUBLIC_PRICE_LABEL ?? "",
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "",
 };
+
+/** Plus list price shown before checkout. Keep it equal to the Stripe price (STRIPE_PRICE_ID). */
+export const DEFAULT_PLUS_PRICE_LABEL = "$9.99/mo";
+export const PLUS_PRICE_LABEL = publicEnv.priceLabel.trim() || DEFAULT_PLUS_PRICE_LABEL;
+
+/** Placeholder until NEXT_PUBLIC_SUPPORT_EMAIL is set; legal pages show a setup notice meanwhile. */
+export const SUPPORT_EMAIL = publicEnv.supportEmail.trim() || "support@example.com";
+export const isSupportEmailConfigured = Boolean(publicEnv.supportEmail.trim());
 
 export const isSupabaseConfigured = Boolean(publicEnv.supabaseUrl && publicEnv.supabaseAnonKey);
 

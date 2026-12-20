@@ -6,6 +6,8 @@ import { Card } from "@/components/ui/Card";
 import { DemoControls } from "@/components/dashboard/DemoControls";
 import { DeloadPlanner } from "@/components/dashboard/DeloadPlanner";
 import { PlanBar } from "@/components/dashboard/PlanBar";
+import { SceneBanner } from "@/components/dashboard/SceneBanner";
+import { pickScene } from "@/lib/imagery";
 import { EditorialDashboard } from "@/components/dashboard/vibes/EditorialDashboard";
 import { IronDashboard } from "@/components/dashboard/vibes/IronDashboard";
 import { RoadDashboard } from "@/components/dashboard/vibes/RoadDashboard";
@@ -69,6 +71,7 @@ export default function DashboardPage() {
           {model.data.hasToday ? "Edit check-in" : "Check in"}
         </Link>
       </div>
+      <SceneBanner vibe={model.persona.id} scene={pickScene(model.data.current, model.settings.restDayPermission)} priority />
       <Layout model={{ ...model, data: model.data }} onRestDayPermission={(v) => update({ restDayPermission: v })} />
       {model.contentSafe && (
         <DeloadPlanner ev={model.data.current} persona={model.persona.id} enabled={model.entitlement.features.contentPlanner} />

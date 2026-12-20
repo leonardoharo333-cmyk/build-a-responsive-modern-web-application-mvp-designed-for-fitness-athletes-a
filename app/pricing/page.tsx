@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, HeartPulse, Users } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { isStripeConfigured, publicEnv } from "@/lib/env";
+import { isStripeConfigured } from "@/lib/env";
+import { plusPriceLabel } from "@/lib/stripe/price";
 import { PlanButton } from "./PlanButton";
 
 export const metadata: Metadata = {
@@ -49,15 +50,19 @@ const FAQ: { q: string; a: string }[] = [
     a: "No. Synced history stays readable on Free, and you can export or delete it from Account at any time. New check-ins on Free are kept on the device you use.",
   },
   {
+    q: "Can I get a refund?",
+    a: "Cancel or move to Free anytime and you keep Plus until the end of the period you've paid for. If you were charged by mistake, contact support. The full summary is on the Refunds & pausing page.",
+  },
+  {
     q: "Is this medical advice?",
     a: "No. Steady gives training-load and recovery awareness. It doesn't diagnose anything. If something feels wrong, the Support drawer lists who to talk to.",
   },
 ];
 
-export default function PricingPage() {
+export default async function PricingPage() {
   const billing = isStripeConfigured();
   const coachAvailable = billing && Boolean(process.env.STRIPE_COACH_PRICE_ID);
-  const price = publicEnv.priceLabel;
+  const { label: price } = await plusPriceLabel();
 
   return (
     <div className="space-y-10">
@@ -84,8 +89,10 @@ export default function PricingPage() {
         <Card className="flex flex-col ring-1 ring-accent">
           <h2 className="font-display text-xl font-semibold">Plus</h2>
           <p className="mt-1 text-sm text-muted">Continuity for a training block and beyond.</p>
-          <p className="mt-4 font-display text-3xl">{price || "Shown at checkout"}</p>
-          <p className="text-xs text-faint">Everything in Free, plus:</p>
+          <p className="mt-4 font-display text-3xl" data-testid="plus-price">
+            {price}
+          </p>
+          <p className="text-xs text-faint">Billed monthly after the trial. Pause or move to Free anytime. Everything in Free, plus:</p>
           <List items={PLUS} />
           <div className="mt-6">
             <PlanButton tier="plus" billing={billing} />
@@ -99,7 +106,7 @@ export default function PricingPage() {
             Coach
           </h2>
           <p className="mt-1 text-sm text-muted">For coaches and physios working with a group.</p>
-          <p className="mt-4 font-display text-xl text-muted">{coachAvailable ? "Shown at checkout" : "In development"}</p>
+          <p className="mt-4 font-display text-xl text-muted">{coachAvailable ? "Priced at checkout" : "In development"}</p>
           <List
             items={[
               "Everything in Plus for your own account",
@@ -130,6 +137,10 @@ export default function PricingPage() {
             </div>
           ))}
         </dl>
+        <p className="mt-3 text-xs text-faint">
+          See <Link href="/refunds" className="underline">Refunds &amp; pausing</Link>, <Link href="/terms" className="underline">Terms</Link> and{" "}
+          <Link href="/privacy" className="underline">Privacy</Link>.
+        </p>
       </section>
     </div>
   );

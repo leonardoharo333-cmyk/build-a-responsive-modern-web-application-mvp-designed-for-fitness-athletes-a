@@ -74,7 +74,7 @@ export function DataSection() {
         {acct.guestImportable > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-muted">{acct.guestImportable} check-in(s) from before you signed in are in this browser.</p>
-            <button className={btn} disabled={busy} onClick={() => act(async () => `Added ${await acct.importGuest()} to your account.`)}>
+            <button className={btn} disabled={busy} onClick={() => act(async () => void (await acct.importGuest()))}>
               Add to my account
             </button>
           </div>
@@ -135,6 +135,11 @@ export function DataSection() {
           </div>
         </details>
       </div>
+      {acct.notice && (
+        <p role="status" className="mt-3 text-sm">
+          {acct.notice}
+        </p>
+      )}
       {msg && (
         <p role="status" className="mt-3 text-sm">
           {msg}

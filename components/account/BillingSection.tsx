@@ -6,6 +6,7 @@ import { CreditCard, PauseCircle, PlayCircle, ShieldCheck } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { changeSubscription, openPortal, startCheckout } from "./billingClient";
 import { useAccount } from "@/lib/storage";
+import { PLUS_PRICE_LABEL } from "@/lib/env";
 
 const fmt = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
@@ -57,7 +58,7 @@ export function BillingSection() {
     detail = "When it ends you move to Free automatically. No card on file, so nothing is charged.";
   } else {
     headline = "Free";
-    detail = "Sync, 28–90 day trends, full summaries, reminders and the deload planner are part of Plus.";
+    detail = `Sync, 28–90 day trends, full summaries, reminders and the deload planner are part of Plus (${PLUS_PRICE_LABEL}).`;
   }
 
   return (
@@ -72,7 +73,7 @@ export function BillingSection() {
       <div className="mt-4 flex flex-wrap gap-2">
         {!hasSub && (
           <button className={primary} disabled={busy} onClick={() => run(() => startCheckout("plus"))}>
-            {e.reason === "trial" ? "Keep Plus after the trial" : "Choose Plus"}
+            {e.reason === "trial" ? `Keep Plus after the trial · ${PLUS_PRICE_LABEL}` : `Choose Plus · ${PLUS_PRICE_LABEL}`}
           </button>
         )}
         {!hasSub && (

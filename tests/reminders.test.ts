@@ -37,7 +37,9 @@ describe("reminder schedule", () => {
   it("is due inside the hour after the chosen local time, both sides of DST", () => {
     assert.equal(reminderDue(paid, new Date("2026-12-20T13:05:00Z")).due, true); // 08:05 EST
     assert.equal(reminderDue(paid, new Date("2026-07-20T12:05:00Z")).due, true); // 08:05 EDT
-    assert.equal(reminderDue(paid, new Date("2026-07-20T13:05:00Z")).due, false); // 09:05 EDT
+    // A late/skipped hourly run is caught up to 90 min after the chosen time, never later.
+    assert.equal(reminderDue(paid, new Date("2026-07-20T13:05:00Z")).due, true); // 09:05 EDT (65 min late)
+    assert.equal(reminderDue(paid, new Date("2026-07-20T13:35:00Z")).due, false); // 09:35 EDT (95 min)
     assert.equal(reminderDue(paid, new Date("2026-12-20T12:55:00Z")).due, false); // 07:55
   });
 

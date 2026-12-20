@@ -11,7 +11,9 @@ import { useCheckIns, useSettings, newId } from "@/lib/storage";
 import { setFlash } from "@/lib/flash";
 import { PERSONAS, type CheckInSection } from "@/lib/personas";
 import { longLabel, todayISO } from "@/lib/dates";
-import { ILLNESS_LABELS, JOINT_LABELS, sessionLoad } from "@/lib/readiness";
+import { evaluateDay, ILLNESS_LABELS, JOINT_LABELS, sessionLoad } from "@/lib/readiness";
+import { pickScene, type SceneId } from "@/lib/imagery";
+import { SceneBanner } from "@/components/dashboard/SceneBanner";
 import type { CheckIn, Fueling, IllnessSymptom, JointKey, Modality } from "@/lib/types";
 
 const MODALITIES: { value: Modality; label: string }[] = [
@@ -53,10 +55,13 @@ export default function CheckInPage() {
   if (checkIns === null) return <div className="h-96 animate-pulse rounded-card bg-surface" aria-busy="true" aria-label="Loading" />;
   const date = todayISO();
   const existing = checkIns.find((c) => c.date === date);
-  return <CheckInForm key={existing?.id ?? "new"} initial={existing ?? blank(date)} isEdit={Boolean(existing)} />;
+  // Scene follows the latest evaluation (today's if already logged), so a Red/ill streak never
+  // shows training imagery while you log.
+  const latest = checkIns.length ? evaluateDay(checkIns, checkIns[checkIns.length - 1].date) : null;
+  return <CheckInForm key={existing?.id ?? "new"} initial={existing ?? blank(date)} isEdit={Boolean(existing)} scene={pickScene(latest, false)} />;
 }
 
-function CheckInForm({ initial, isEdit }: { initial: CheckIn; isEdit: boolean }) {
+function CheckInForm({ initial, isEdit, scene }: { initial: CheckIn; isEdit: boolean; scene: SceneId }) {
   const router = useRouter();
   const { upsert, mode } = useCheckIns();
   const [saving, setSaving] = useState(false);
@@ -214,6 +219,7 @@ function CheckInForm({ initial, isEdit }: { initial: CheckIn; isEdit: boolean })
 
   return (
     <form onSubmit={submit} className="mx-auto max-w-2xl space-y-(--stack-gap)">
+      <SceneBanner vibe={persona.id} scene={scene} compact />
       <div>
         <p className="text-xs font-medium uppercase tracking-[0.2em] text-faint">{longLabel(ci.date)}</p>
         <h1 className="mt-1 font-display text-3xl tracking-tight">{isEdit ? `Update: ${persona.copy.checkInTitle.toLowerCase()}` : persona.copy.checkInTitle}</h1>
