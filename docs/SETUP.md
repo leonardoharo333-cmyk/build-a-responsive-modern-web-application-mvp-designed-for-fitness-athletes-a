@@ -1,4 +1,4 @@
-# Setup: Supabase, Stripe, Resend, Vercel
+# Setup: Supabase, Stripe, Resend, Vercel, wearables, peer rooms
 
 Steady works with **no configuration** (demo mode: data stays in the browser, no sign-in, no
 billing). Each integration switches on when its variables are set. All variables are listed in
@@ -46,9 +46,11 @@ Rules (same in SQL `has_active_access()` and TypeScript `lib/entitlement.ts`):
 
 ## 1. Supabase
 
-1. Create a project. In **SQL Editor**, run
-   [`supabase/migrations/20261220000000_init.sql`](../supabase/migrations/20261220000000_init.sql)
-   (or `supabase db push` with the CLI).
+1. Create a project. In **SQL Editor**, run every file in
+   [`supabase/migrations/`](../supabase/migrations/) in filename order
+   (`20261220000000_init.sql`, then `20261221000000_wearables_peer.sql`), or `supabase db push`
+   with the CLI. The second adds wearable tables, check-in source columns and peer rooms; it is
+   safe to run with both features switched off.
 2. Copy **Project URL**, **anon key** and **service_role key** into the env vars
    (Project Settings → API).
 
@@ -113,7 +115,10 @@ reflects.
    `price_...` in `STRIPE_PRICE_ID`. `/pricing` reads the live Stripe price, so the page always
    matches what checkout charges; everywhere else shows `NEXT_PUBLIC_PRICE_LABEL` (default
    `$9.99/mo`). If you pick another amount, set that label to match.
-   Optional: a Coach price in `STRIPE_COACH_PRICE_ID`.
+   Coach is hard-locked as "In development" (`COACH_FOR_SALE` in `lib/env.ts`) until its roster
+   feature exists; `STRIPE_COACH_PRICE_ID` alone sells nothing.
+   Checkout always collects a billing address (`billing_address_collection: "required"`), which
+   Stripe Tax and card-fraud checks need.
 2. **Developers → Webhooks → Add endpoint**: `https://YOUR-DOMAIN/api/stripe/webhook`, events:
    `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
    `customer.subscription.deleted`, `customer.subscription.paused`, `customer.subscription.resumed`.
@@ -165,6 +170,92 @@ reflects.
    summary shows who would get a reminder and why others were skipped.
 3. Without `RESEND_API_KEY`, the endpoint logs masked emails instead of sending.
 
+## 5b. Wearables (Oura, WHOOP, Apple Watch): off by default
+
+**Status: scaffolding.** OAuth, token storage, sync and webhooks are written and unit-tested
+against sample payloads, but they have **not** been run against live Oura or WHOOP accounts.
+Re-check endpoints, scopes and field names in `lib/wearables/providers.ts` against the current
+vendor docs, then test with your own device before enabling for users.
+
+What it does: after a sync, the check-in prefills **sleep duration and resting HR** as changes
+from *your own* baseline for that source (28-day median, at least 5 days). Sources are never
+pooled, vendor scores (Oura sleep score, WHOOP recovery %) are never read, and any edit marks
+the value `wearable_overridden` and wins. When you have a hand-entered morning RHR history, the
+wearable's overnight HR is mapped onto that scale (your manual baseline + today's delta), so
+switching sources can't trip the "RHR elevated" rule by itself.
+
+1. `WEARABLE_TOKEN_KEY`: `openssl rand -base64 32`. Server only. Tokens are AES-256-GCM
+   encrypted, bound to user + provider, and the database rejects anything that isn't
+   ciphertext. App users can read only status columns of `wearable_connections`, never tokens.
+2. **Oura** (cloud.ouraring.com → API applications): redirect URI
+   `https://YOUR-DOMAIN/api/wearables/oura/callback`, scopes `daily heartrate personal`. Set
+   `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`, then `WEARABLES_OURA_ENABLED=1`.
+   Webhook: create a subscription (POST `/v2/webhook/subscription`) with callback
+   `https://YOUR-DOMAIN/api/wearables/webhook/oura`, `event_type` `create` and `update`,
+   `data_type` `sleep` (optionally `daily_sleep`, `daily_readiness`), and a verification token
+   you choose → `OURA_WEBHOOK_VERIFICATION_TOKEN`. The GET verification challenge is answered
+   automatically.
+3. **WHOOP** (developer.whoop.com): redirect URI
+   `https://YOUR-DOMAIN/api/wearables/whoop/callback`, scopes
+   `offline read:recovery read:sleep read:profile`. Set `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET`,
+   `WEARABLES_WHOOP_ENABLED=1`. Webhook URL `https://YOUR-DOMAIN/api/wearables/webhook/whoop`,
+   events `recovery.updated`, `sleep.updated` (and `.deleted`). Signatures
+   (`X-WHOOP-Signature`, HMAC-SHA256 of timestamp + body with the client secret) are verified,
+   with a 5-minute replay window.
+4. Webhooks never trust payload data: they only say *whose* data changed, and Steady re-fetches
+   from the vendor with the stored token (debounced to once a minute). Unknown users get 200 so
+   the endpoint doesn't reveal who's connected. Webhook paths are excluded from the middleware.
+5. Disconnect (Settings) revokes at the vendor when it can, deletes the tokens, and optionally
+   the synced days. Account deletion removes everything via `ON DELETE CASCADE`; it does not
+   call the vendors, so users may still see Steady listed in their Oura/WHOOP app until they
+   remove it there.
+
+**Manual fallback (works everywhere, including demo mode):** Settings → Wearables & imports →
+CSV or JSON with `date, sleep_hours, resting_hr, hrv`. Signed in, rows are stored as
+`manual_import` in the account (RLS allows clients to write only `manual_import` and
+`apple_health`); signed out or in demo mode, they stay on the device.
+
+**Apple Watch / HealthKit:** Safari and PWAs cannot read HealthKit; there is no web API. See
+[`docs/HEALTHKIT.md`](HEALTHKIT.md) for the native-shell plan. `public/manifest.webmanifest`
+and `public/.well-known/apple-app-site-association` (placeholder Team ID) are in place for it.
+
+## 5c. Peer rooms: off by default
+
+Opt-in, pseudonymous rooms for people whose **synced** check-ins from the last 3 days show the
+same pattern: one room per sore area at 3/5+ (lower back, knees, Achilles/calves, shins,
+shoulders) and "Easy days" for a Yellow/Red band. Deliberately **no** rooms for illness,
+under-fueling/RED-S or mental strain; those route to Support. Free-plan users whose check-ins
+stay on the device won't match any room, because matching reads the account.
+
+Safety model (all enforced in Postgres, covered by `npm run test:db`):
+
+- Tables have no client access at all; everything goes through `peer_*` RPCs, which never
+  return user ids, emails or check-in data, only handle, body and time.
+- 18+ confirmation and guideline acceptance at opt-in; handles can't contain emails/links.
+- Messages: 1–800 chars; links, emails and phone numbers rejected; 5/minute and 60/day.
+- Report (reasons incl. "crisis"); 3 reports auto-hide a message. Block hides an author for you.
+- Membership expires after 14 days. Opting out deletes the handle and every message.
+- A crisis/clinician banner with a Support link is on every thread and the room list.
+
+**Before setting `NEXT_PUBLIC_PEER_ROOMS_ENABLED=1`:** name a person who reviews reports every
+day, add community rules and moderation to your Terms, and decide how you respond to a
+"crisis" report. There is no moderator UI yet; use the SQL editor:
+
+```sql
+-- open reports, newest first
+select r.created_at, r.reason, r.note, m.room_id, m.body, m.hidden, m.id as message_id
+from peer_reports r join peer_messages m on m.id = r.message_id
+order by r.created_at desc limit 100;
+
+-- hide or restore a message
+update peer_messages set hidden = true, hidden_reason = 'moderator' where id = '...';
+update peer_messages set hidden = false, hidden_reason = null where id = '...';
+
+-- remove someone from peer rooms (deletes their handle, memberships and messages)
+delete from peer_messages where user_id = '...';
+delete from peer_profiles where user_id = '...';
+```
+
 ## 6. Policies
 
 `/privacy`, `/terms` and `/refunds` are **templates** that describe what this app actually does
@@ -187,12 +278,20 @@ decisions; EU/UK consumers have extra withdrawal rights for subscriptions).
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | billing |
 | `STRIPE_COACH_PRICE_ID` | optional; leave empty (Coach stays "In development") |
 | `RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `CRON_SECRET` | reminders |
+| `WEARABLE_TOKEN_KEY` (+ `_VERSION`, `_PREVIOUS` for rotation) | wearable token encryption (server only) |
+| `WEARABLES_OURA_ENABLED`, `OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`, `OURA_WEBHOOK_VERIFICATION_TOKEN` | Oura (off unless all set) |
+| `WEARABLES_WHOOP_ENABLED`, `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET` | WHOOP (off unless all set) |
+| `NEXT_PUBLIC_PEER_ROOMS_ENABLED` | peer rooms (leave empty until moderated) |
 
 GitHub repository secrets: `SITE_URL`, `CRON_SECRET`.
 
 **Stripe webhook events:** `checkout.session.completed`, `customer.subscription.created`,
 `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`,
 `customer.subscription.resumed`.
+
+**Wearable webhooks (only if enabled):** Oura `sleep` create/update →
+`/api/wearables/webhook/oura`; WHOOP `recovery.updated`, `sleep.updated` →
+`/api/wearables/webhook/whoop`.
 
 **Live tests before real users** (none of these can run in CI; do them on the deployed site in
 Stripe test mode):
@@ -211,13 +310,33 @@ Stripe test mode):
 6. Delete a test account: subscription cancelled in Stripe, user gone from Supabase Auth.
 7. Run the reminder workflow as a dry run, then for real with your own address and a reminder
    time in the current hour.
+8. If wearables are on: connect your own Oura/WHOOP, check a row lands in
+   `wearable_daily_metrics`, the next morning's check-in shows "Prefilled from …", edit a value
+   and confirm the saved check-in has `*_source = 'wearable_overridden'`. Disconnect and check
+   the `wearable_connections` row is gone.
+9. If peer rooms are on: with two test accounts that both logged lower-back 3+, post, report
+   (3×) and block; confirm a link is rejected and the 6th message in a minute is refused.
 
 ## Tests
 
 ```bash
-npm test                      # unit: entitlement, reminders, Stripe webhook, summary, mapping
+npm test                      # unit: engine-adjacent logic, entitlement, reminders, Stripe webhook,
+                              # milestones, suggestions (exhaustive Red/illness check), wearables
 ```
 
 ```bash
 STEADY_DB_TEST_URL=postgres://postgres@localhost:5432/postgres npm run test:db   # RLS against a real Postgres
 ```
+
+**Build verification, both ways** (what was run before each push):
+
+```bash
+npx tsc --noEmit && npm test && npx next build      # demo build: no env vars at all
+```
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=dummy npx next build   # configured build
+```
+
+Demo mode must still work with **every** variable unset: no sign-in, no billing, no wearables
+or peer rooms, Settings → Wearables & imports still accepts a CSV (stored on the device).

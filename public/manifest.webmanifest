@@ -1,0 +1,12 @@
+{
+  "name": "Steady: Readiness & Recovery",
+  "short_name": "Steady",
+  "description": "Training-load awareness and early-warning flags for athletes and creators.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111214",
+  "theme_color": "#111214",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }],
+  "shortcuts": [{ "name": "Check in", "url": "/check-in" }]
+}

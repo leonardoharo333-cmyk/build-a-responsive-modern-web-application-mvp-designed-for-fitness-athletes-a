@@ -7,13 +7,15 @@ import { DemoControls } from "@/components/dashboard/DemoControls";
 import { DeloadPlanner } from "@/components/dashboard/DeloadPlanner";
 import { PlanBar } from "@/components/dashboard/PlanBar";
 import { SceneBanner } from "@/components/dashboard/SceneBanner";
+import { StreakMilestone } from "@/components/dashboard/StreakMilestone";
+import { SuggestedSession } from "@/components/dashboard/SuggestedSession";
 import { pickScene } from "@/lib/imagery";
 import { EditorialDashboard } from "@/components/dashboard/vibes/EditorialDashboard";
 import { IronDashboard } from "@/components/dashboard/vibes/IronDashboard";
 import { RoadDashboard } from "@/components/dashboard/vibes/RoadDashboard";
 import type { VibeLayoutProps } from "@/components/dashboard/vibes/types";
 import type { PersonaId } from "@/lib/personas";
-import { useSettings } from "@/lib/storage";
+import { useCheckIns, useSettings } from "@/lib/storage";
 import { useDashboard } from "@/lib/useDashboard";
 
 const LAYOUTS: Record<PersonaId, (p: VibeLayoutProps) => React.ReactElement> = {
@@ -24,6 +26,7 @@ const LAYOUTS: Record<PersonaId, (p: VibeLayoutProps) => React.ReactElement> = {
 
 export default function DashboardPage() {
   const model = useDashboard();
+  const { checkIns } = useCheckIns();
   const { update } = useSettings();
 
   // Server render and first client render both show this skeleton (no localStorage yet),
@@ -71,8 +74,10 @@ export default function DashboardPage() {
           {model.data.hasToday ? "Edit check-in" : "Check in"}
         </Link>
       </div>
+      {checkIns && <StreakMilestone checkIns={checkIns} contentSafe={model.contentSafe} />}
       <SceneBanner vibe={model.persona.id} scene={pickScene(model.data.current, model.settings.restDayPermission)} priority />
       <Layout model={{ ...model, data: model.data }} onRestDayPermission={(v) => update({ restDayPermission: v })} />
+      {model.data.hasToday && <SuggestedSession ev={model.data.current} restDayPermission={model.settings.restDayPermission} />}
       {model.contentSafe && (
         <DeloadPlanner ev={model.data.current} persona={model.persona.id} enabled={model.entitlement.features.contentPlanner} />
       )}

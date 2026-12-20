@@ -20,11 +20,14 @@ export function rowToCheckIn(r: CheckInRow): CheckIn {
     restDayGuilt: r.rest_day_guilt,
     illness: r.illness as IllnessSymptom[],
     createdAt: r.created_at,
+    sleepSource: r.sleep_source ?? "manual",
+    restingHrSource: r.resting_hr_source ?? "manual",
+    wearableProvider: r.wearable_provider ?? null,
   };
 }
 
 /** user_id is filled by the database default (auth.uid()); never sent from the client. */
-export function checkInToInsert(c: CheckIn): CheckInInsert {
+export function checkInToInsert(c: CheckIn, readinessStatus?: CheckInRow["readiness_status"]): CheckInInsert {
   return {
     date: c.date,
     duration_min: Math.round(c.durationMin),
@@ -38,5 +41,9 @@ export function checkInToInsert(c: CheckIn): CheckInInsert {
     fueling: c.fueling,
     rest_day_guilt: c.restDayGuilt,
     illness: [...c.illness],
+    sleep_source: c.sleepSource ?? "manual",
+    resting_hr_source: c.restingHrSource ?? "manual",
+    wearable_provider: c.wearableProvider ?? null,
+    ...(readinessStatus ? { readiness_status: readinessStatus } : {}),
   };
 }

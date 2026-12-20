@@ -74,11 +74,56 @@ export type CheckInRow = {
   fueling: "fueled_well" | "slightly_under" | "running_on_empty";
   rest_day_guilt: boolean;
   illness: string[];
+  sleep_source: ValueSource;
+  resting_hr_source: ValueSource;
+  wearable_provider: WearableProvider | null;
+  /** Engine band at save time; used only for peer-room matching. */
+  readiness_status: "green" | "yellow" | "red" | null;
   created_at: string;
   updated_at: string;
 }
 
-export type CheckInInsert = Omit<CheckInRow, "id" | "user_id" | "created_at" | "updated_at"> & { user_id?: string };
+export type CheckInInsert = Omit<CheckInRow, "id" | "user_id" | "created_at" | "updated_at" | "sleep_source" | "resting_hr_source" | "wearable_provider" | "readiness_status"> &
+  Partial<Pick<CheckInRow, "sleep_source" | "resting_hr_source" | "wearable_provider" | "readiness_status">> & { user_id?: string };
+
+/** Client-visible columns only (token columns are not granted to app users). */
+export type WearableConnectionStatusRow = {
+  id: string;
+  user_id: string;
+  provider: "oura" | "whoop";
+  status: "active" | "needs_reauth" | "revoked" | "error";
+  scopes: string[];
+  connected_at: string;
+  last_synced_at: string | null;
+  last_error: string | null;
+};
+
+/** Full row: service role only. */
+export type WearableConnectionRow = WearableConnectionStatusRow & {
+  provider_user_id: string | null;
+  access_token_enc: string;
+  refresh_token_enc: string | null;
+  token_key_version: number;
+  token_expires_at: string | null;
+};
+
+export type WearableMetricRow = {
+  id: string;
+  user_id: string;
+  date: string;
+  provider: WearableProvider;
+  sleep_hours: number | null;
+  sleep_score: number | null;
+  resting_hr: number | null;
+  hr_measure: "lowest_sleep" | "average_sleep" | "morning_spot" | "resting_daily" | null;
+  hrv_rmssd_ms: number | null;
+  sync_status: "synced" | "partial" | "pending" | "error";
+  source_attribution: string;
+  synced_at: string;
+};
+export type WearableMetricInsert = Omit<WearableMetricRow, "id" | "user_id" | "synced_at" | "sync_status"> & Partial<Pick<WearableMetricRow, "user_id" | "sync_status">>;
+
+export type PeerMessage = { id: string; handle: string; body: string; created_at: string; mine: boolean };
 
 type PushSubscriptionRow = {
   id: string;
@@ -88,6 +133,8 @@ type PushSubscriptionRow = {
   auth: string;
   created_at: string;
 }
+
+import type { ValueSource, WearableProvider } from "../types";
 
 export type Database = {
   __InternalSupabase: { PostgrestVersion: "12" };
@@ -105,6 +152,25 @@ export type Database = {
         Update: Partial<CheckInInsert>;
         Relationships: [];
       };
+      wearable_connections: {
+        Row: WearableConnectionRow;
+        Insert: Omit<WearableConnectionRow, "id" | "status" | "scopes" | "connected_at" | "last_synced_at" | "last_error" | "token_key_version" | "token_expires_at"> &
+          Partial<Pick<WearableConnectionRow, "status" | "scopes" | "last_synced_at" | "last_error" | "token_key_version" | "token_expires_at">>;
+        Update: Partial<WearableConnectionRow>;
+        Relationships: [];
+      };
+      wearable_daily_metrics: {
+        Row: WearableMetricRow;
+        Insert: WearableMetricInsert;
+        Update: Partial<WearableMetricInsert>;
+        Relationships: [];
+      };
+      peer_rooms: {
+        Row: { id: string; title: string; description: string; sort: number };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       push_subscriptions: {
         Row: PushSubscriptionRow;
         Insert: Omit<PushSubscriptionRow, "id" | "user_id" | "created_at"> & { user_id?: string };
@@ -115,6 +181,17 @@ export type Database = {
     Views: { [_ in never]: never };
     Functions: {
       has_active_access: { Args: { uid?: string }; Returns: boolean };
+      peer_opt_in: { Args: { p_handle: string; p_confirmed_adult: boolean }; Returns: string };
+      peer_my_profile: { Args: Record<string, never>; Returns: { handle: string | null; joined_rooms: string[]; eligible_rooms: string[] }[] };
+      peer_opt_out: { Args: Record<string, never>; Returns: undefined };
+      peer_join: { Args: { p_room: string }; Returns: undefined };
+      peer_leave: { Args: { p_room: string }; Returns: undefined };
+      peer_post: { Args: { p_room: string; p_body: string }; Returns: string };
+      peer_room_messages: { Args: { p_room: string; p_before?: string | null; p_limit?: number }; Returns: PeerMessage[] };
+      peer_delete_own: { Args: { p_message: string }; Returns: undefined };
+      peer_report: { Args: { p_message: string; p_reason: string; p_note?: string | null }; Returns: undefined };
+      peer_block_author: { Args: { p_message: string }; Returns: undefined };
+      peer_clear_blocks: { Args: Record<string, never>; Returns: undefined };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

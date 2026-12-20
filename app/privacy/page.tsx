@@ -11,17 +11,19 @@ export default function PrivacyPage() {
           <li>Without an account: your check-ins and settings stay in this browser (localStorage). We never receive them.</li>
           <li>With an account: your email address, your check-ins (training minutes and effort, sleep, resting heart rate, mood, soreness, fueling, illness symptoms), your preferences and reminder schedule.</li>
           <li>If you subscribe: Stripe customer and subscription IDs and status. Card details go to Stripe and never touch our servers.</li>
+          <li>If you connect a wearable (where offered) or import a file: daily sleep duration, resting heart rate and HRV, plus encrypted access tokens for the connected service. We don&apos;t read vendor scores. Disconnecting deletes the tokens; you choose whether to keep the synced days.</li>
+          <li>If you join peer rooms (where offered): a handle you choose, the rooms you joined, what you post, and reports or blocks you make. Other members see only your handle and messages.</li>
         </ul>
         <p>Check-ins include health-related information. We use it only to show you your own readiness, trends and summaries.</p>
       </Section>
       <Section title="What we don't do">
         <ul>
           <li>No selling or renting your data, no advertising, no ad trackers.</li>
-          <li>No sharing your check-ins with coaches, clinicians or anyone else unless you send them a summary yourself.</li>
+          <li>No sharing your check-ins with coaches, clinicians, other members or anyone else unless you send them a summary yourself. Peer-room matching uses your recent check-ins on our side but never shows them to anyone.</li>
         </ul>
       </Section>
       <Section title="Service providers">
-        <p>Supabase (database and sign-in), Stripe (payments), Resend (emails), Vercel (hosting). They process data on our behalf to run the service.</p>
+        <p>Supabase (database and sign-in), Stripe (payments), Resend (emails), Vercel (hosting), and Oura or WHOOP only if you connect them. They process data on our behalf to run the service.</p>
       </Section>
       <Section title="Cookies">
         <p>One sign-in session cookie when you have an account, plus browser storage for your settings. No analytics or marketing cookies.</p>

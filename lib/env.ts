@@ -11,7 +11,14 @@ export const publicEnv = {
   siteUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, ""),
   priceLabel: process.env.NEXT_PUBLIC_PRICE_LABEL ?? "",
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? "",
+  peerRooms: process.env.NEXT_PUBLIC_PEER_ROOMS_ENABLED ?? "",
 };
+
+/**
+ * Peer recovery rooms. OFF by default: only switch on once someone is actually moderating
+ * reports (docs/SETUP.md, "Peer rooms"). Needs Supabase; a no-op in demo mode.
+ */
+export const isPeerRoomsEnabled = /^(1|true|on)$/i.test(publicEnv.peerRooms.trim());
 
 /** Plus list price shown before checkout. Keep it equal to the Stripe price (STRIPE_PRICE_ID). */
 export const DEFAULT_PLUS_PRICE_LABEL = "$9.99/mo";
@@ -20,6 +27,13 @@ export const PLUS_PRICE_LABEL = publicEnv.priceLabel.trim() || DEFAULT_PLUS_PRIC
 /** Placeholder until NEXT_PUBLIC_SUPPORT_EMAIL is set; legal pages show a setup notice meanwhile. */
 export const SUPPORT_EMAIL = publicEnv.supportEmail.trim() || "support@example.com";
 export const isSupportEmailConfigured = Boolean(publicEnv.supportEmail.trim());
+
+/**
+ * Coach stays "In development" until the roster/sharing feature actually exists, even if
+ * STRIPE_COACH_PRICE_ID is set: selling a tier whose main feature isn't built would be a refund
+ * problem. Flip this in code (not env) when the feature ships.
+ */
+export const COACH_FOR_SALE = false;
 
 export const isSupabaseConfigured = Boolean(publicEnv.supabaseUrl && publicEnv.supabaseAnonKey);
 

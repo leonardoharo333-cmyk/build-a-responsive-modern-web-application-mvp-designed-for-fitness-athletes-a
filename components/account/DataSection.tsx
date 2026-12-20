@@ -7,6 +7,7 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import { rowToCheckIn } from "@/lib/checkInMapping";
 import { useAccount, useCheckIns } from "@/lib/storage";
 import type { CheckIn } from "@/lib/types";
+import { readLocalMetrics } from "@/lib/wearables/client";
 
 const btn = "inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-2 text-sm font-medium hover:bg-surface-2 disabled:opacity-60";
 
@@ -42,14 +43,17 @@ export function DataSection() {
       // Data portability is free: fetch ALL synced rows (not just the loaded window) + device copies.
       const sb = getBrowserSupabase();
       let all: CheckIn[] = acct.checkIns ?? [];
+      let wearableDays: unknown[] = readLocalMetrics();
       if (sb && acct.userId) {
         const { data, error } = await sb.from("check_ins").select("*").order("date");
         if (error) throw new Error("Couldn't fetch synced history for export.");
         const m = new Map(data.map(rowToCheckIn).map((c) => [c.date, c]));
         all.forEach((c) => m.set(c.date, c));
         all = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
+        const w = await sb.from("wearable_daily_metrics").select("*").order("date");
+        if (!w.error) wearableDays = [...(w.data ?? []), ...wearableDays];
       }
-      download(`steady-export-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), checkIns: all }, null, 2), "application/json");
+      download(`steady-export-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), checkIns: all, wearableDays }, null, 2), "application/json");
       return `Exported ${all.length} check-in${all.length === 1 ? "" : "s"}.`;
     });
 

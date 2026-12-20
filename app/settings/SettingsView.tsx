@@ -8,6 +8,7 @@ import { BillingSection } from "@/components/account/BillingSection";
 import { RemindersSection } from "@/components/account/RemindersSection";
 import { DataSection } from "@/components/account/DataSection";
 import { DemoControls } from "@/components/dashboard/DemoControls";
+import { WearablesSection } from "@/components/settings/WearablesSection";
 import { useAccount } from "@/lib/storage";
 
 export function SettingsView() {
@@ -43,6 +44,7 @@ export function SettingsView() {
             <DemoControls hasData={Boolean(acct.checkIns?.length)} />
           </div>
         </Card>
+        <WearablesSection />
       </div>
     );
   }
@@ -93,6 +95,7 @@ export function SettingsView() {
       </Card>
       <BillingSection />
       <RemindersSection />
+      <WearablesSection />
       <DataSection />
     </div>
   );

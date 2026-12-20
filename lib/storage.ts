@@ -17,6 +17,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getBrowserSupabase } from "./supabase/client";
 import { checkInToInsert, rowToCheckIn } from "./checkInMapping";
+import { evaluateDay } from "./readiness";
 import { computeEntitlement, DEMO_ENTITLEMENT, type Entitlement } from "./entitlement";
 import { DEFAULT_PERSONA, isPersonaId } from "./personas";
 import { addDays, todayISO } from "./dates";
@@ -91,7 +92,7 @@ const sortByDate = (list: CheckIn[]) => [...list].sort((a, b) => a.date.localeCo
 const isDemo = (c: CheckIn) => c.id.startsWith("demo-");
 
 /** One check-in per date; `b` wins (device entries are newer than the cloud copy). */
-function mergeByDate(a: CheckIn[], b: CheckIn[]): CheckIn[] {
+export function mergeByDate(a: CheckIn[], b: CheckIn[]): CheckIn[] {
   const m = new Map(a.map((c) => [c.date, c]));
   b.forEach((c) => m.set(c.date, c));
   return sortByDate([...m.values()]);
@@ -289,6 +290,11 @@ export class SaveResult {
   ) {}
 }
 
+/** Engine band for a day, stored alongside the check-in only for peer-room matching. */
+function bandFor(ci: CheckIn) {
+  return evaluateDay(mergeByDate(state.checkIns ?? [], [ci]), ci.date).status;
+}
+
 /** Save a check-in. Never throws for billing reasons; see SaveResult.savedTo. */
 async function upsertCheckIn(ci: CheckIn): Promise<SaveResult> {
   if (state.mode === "demo" || !state.userId) {
@@ -307,7 +313,7 @@ async function upsertCheckIn(ci: CheckIn): Promise<SaveResult> {
   }
   const sb = getBrowserSupabase();
   if (!sb) return toDevice(null);
-  const { data, error } = await sb.from("check_ins").upsert(checkInToInsert(ci), { onConflict: "user_id,date" }).select().single();
+  const { data, error } = await sb.from("check_ins").upsert(checkInToInsert(ci, bandFor(ci)), { onConflict: "user_id,date" }).select().single();
   if (error || !data) {
     if (error?.code === "42501") void refresh(); // access changed (trial ended / paused): pick up new mode
     return toDevice("Couldn't sync right now, so it's saved on this device and will sync later.");
@@ -328,7 +334,7 @@ async function syncDeviceQueue(): Promise<number> {
   if (!queued.length) return 0;
   const { data, error } = await sb
     .from("check_ins")
-    .upsert(queued.map(checkInToInsert), { onConflict: "user_id,date" })
+    .upsert(queued.map((c) => checkInToInsert(c, bandFor(c))), { onConflict: "user_id,date" })
     .select();
   if (error || !data) {
     set({ loadError: "Some check-ins on this device couldn't sync yet. They're safe here; we'll retry." });

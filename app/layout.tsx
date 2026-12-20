@@ -9,6 +9,9 @@ import { buildThemeCss, PREPAINT_SCRIPT } from "@/lib/themeCss";
 export const metadata: Metadata = {
   title: "Steady — Readiness & Recovery",
   description: "Training-load awareness for athletes and creators: readiness, ACWR and early-warning flags.",
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  appleWebApp: { capable: true, title: "Steady", statusBarStyle: "black-translucent" },
 };
 
 const THEME_CSS = buildThemeCss();

@@ -282,4 +282,245 @@ describe("database: migrations + RLS", { skip: !URL_ && "STEADY_DB_TEST_URL not 
       await admin.query("rollback");
     }
   });
+
+  // ================================================================ wearables
+
+  const ENC = "v1.aXY.dGFn.Y2lwaGVy"; // shape of an app-encrypted token (no real secret)
+
+  it("wearable tokens: server-only; users see status columns of their own connection only", async () => {
+    await as("service_role", null, async (c) => {
+      await c.query("insert into public.wearable_connections (user_id, provider, access_token_enc, provider_user_id) values ($1, 'oura', $2, 'oura-a')", [A, ENC]);
+    });
+    await admin.query("insert into public.wearable_connections (user_id, provider, access_token_enc, provider_user_id) values ($1, 'oura', $2, 'oura-a')", [A, ENC]);
+    try {
+      await as("authenticated", A, async (c) => {
+        const { rows } = await c.query("select provider, status from public.wearable_connections");
+        assert.deepEqual(rows, [{ provider: "oura", status: "active" }]);
+        await rejects(() => c.query("select access_token_enc from public.wearable_connections"), "42501");
+        await rejects(() => c.query("select * from public.wearable_connections"), "42501");
+        await rejects(() => c.query("insert into public.wearable_connections (user_id, provider, access_token_enc) values ($1, 'whoop', $2)", [A, ENC]), "42501");
+        await rejects(() => c.query("update public.wearable_connections set status = 'revoked'"), "42501");
+        await rejects(() => c.query("delete from public.wearable_connections"), "42501");
+      });
+      await as("authenticated", C, async (c) => {
+        const { rows } = await c.query("select provider from public.wearable_connections");
+        assert.equal(rows.length, 0, "other users' connections are invisible");
+      });
+      await as("anon", null, (c) => rejects(() => c.query("select provider from public.wearable_connections"), "42501"));
+    } finally {
+      await admin.query("delete from public.wearable_connections");
+    }
+  });
+
+  it("wearable tokens must be stored encrypted (plaintext rejected)", async () => {
+    await as("service_role", null, (c) =>
+      rejects(() => c.query("insert into public.wearable_connections (user_id, provider, access_token_enc) values ($1, 'whoop', 'ya29.plaintext-token')", [A]), "23514"),
+    );
+  });
+
+  it("wearable metrics: users write only HealthKit/manual sources for themselves; read own; delete any own", async () => {
+    await as("authenticated", A, async (c) => {
+      await c.query("insert into public.wearable_daily_metrics (date, provider, sleep_hours, resting_hr, hr_measure, source_attribution) values ('2026-12-20', 'apple_health', 7.4, 52, 'resting_daily', 'Apple Health')");
+      await c.query("insert into public.wearable_daily_metrics (date, provider, sleep_hours, source_attribution) values ('2026-12-20', 'manual_import', 7.1, 'CSV import')");
+      await rejects(() => c.query("insert into public.wearable_daily_metrics (date, provider, sleep_hours, source_attribution) values ('2026-12-19', 'oura', 8, 'Oura')"), "42501");
+      await rejects(() => c.query("insert into public.wearable_daily_metrics (user_id, date, provider, source_attribution) values ($1, '2026-12-19', 'manual_import', 'x')", [C]), "42501");
+      await rejects(() => c.query("insert into public.wearable_daily_metrics (date, provider, resting_hr, source_attribution) values ('2026-12-18', 'manual_import', 400, 'x')"), "23514");
+      await rejects(() => c.query("update public.wearable_daily_metrics set user_id = $1", [C]), "42501");
+      const { rows } = await c.query("select provider from public.wearable_daily_metrics order by provider");
+      assert.deepEqual(rows.map((r) => r.provider), ["apple_health", "manual_import"]);
+    });
+    await admin.query("insert into public.wearable_daily_metrics (user_id, date, provider, sleep_hours, source_attribution) values ($1, '2026-12-20', 'whoop', 7, 'WHOOP')", [A]);
+    try {
+      await as("authenticated", C, async (c) => assert.equal((await c.query("select 1 from public.wearable_daily_metrics")).rowCount, 0));
+      await as("authenticated", A, async (c) => {
+        await rejects(() => c.query("update public.wearable_daily_metrics set sleep_hours = 9 where provider = 'whoop'").then((r) => { if (r.rowCount === 0) throw Object.assign(new Error("no rows"), { code: "42501" }); }), "42501");
+        const del = await c.query("delete from public.wearable_daily_metrics where provider = 'whoop'");
+        assert.equal(del.rowCount, 1, "deleting your own vendor data is always allowed");
+      });
+    } finally {
+      await admin.query("delete from public.wearable_daily_metrics");
+    }
+  });
+
+  it("check-ins record where sleep / resting HR came from", async () => {
+    await as("authenticated", A, async (c) => {
+      const { rows } = await insertSql(c, checkIn("2026-12-10"));
+      assert.deepEqual([rows[0].sleep_source, rows[0].resting_hr_source, rows[0].wearable_provider], ["manual", "manual", null]);
+      const r2 = await insertSql(c, checkIn("2026-12-11", { sleep_source: "wearable_overridden", wearable_provider: "oura", readiness_status: "yellow" }));
+      assert.equal(r2.rows[0].sleep_source, "wearable_overridden");
+      await rejects(() => insertSql(c, checkIn("2026-12-12", { sleep_source: "guess" })), "23514");
+      await rejects(() => insertSql(c, checkIn("2026-12-13", { readiness_status: "purple" })), "23514");
+    });
+  });
+
+  // ================================================================ peer rooms
+
+  /** One transaction, several signed-in users (switch with `who(uid)`), always rolled back. */
+  async function peers(fn: (c: pg.Client, who: (uid: string) => Promise<void>) => Promise<void>) {
+    await admin.query("begin");
+    try {
+      // Recent check-ins (as superuser): A, C, P report lower-back 4; B is fine but on a red day.
+      const sore = { knees: 0, achilles: 0, shins: 0, shoulders: 0, lowerBack: 4 };
+      for (const u of [A, C, P]) {
+        await admin.query(
+          "insert into public.check_ins (user_id, date, duration_min, rpe, modality, sleep_hours, sleep_quality, mood, fueling, soreness, readiness_status) values ($1, current_date, 30, 5, 'mobility', 7, 3, 3, 'fueled_well', $2, 'yellow') on conflict (user_id, date) do update set soreness = excluded.soreness",
+          [u, sore],
+        );
+      }
+      await admin.query("insert into public.check_ins (user_id, date, duration_min, rpe, modality, sleep_hours, sleep_quality, mood, fueling, readiness_status) values ($1, current_date - 1, 30, 5, 'mobility', 7, 3, 3, 'fueled_well', 'red')", [B]);
+      await admin.query("set local role authenticated");
+      const who = async (uid: string) => void (await admin.query("select set_config('request.jwt.claim.sub', $1, true)", [uid]));
+      await fn(admin, who);
+    } finally {
+      await admin.query("rollback");
+    }
+  }
+
+  async function rejectsHint(fn: () => Promise<unknown>, hint: string) {
+    await admin.query("savepoint expect_hint");
+    try {
+      await assert.rejects(fn(), (e: { hint?: string; message?: string }) => {
+        assert.equal(e.hint, hint, `expected hint ${hint}, got ${e.hint}: ${e.message}`);
+        return true;
+      });
+    } finally {
+      await admin.query("rollback to savepoint expect_hint");
+    }
+  }
+
+  it("peer tables are not directly readable or writable by app users", async () => {
+    await peers(async (c, who) => {
+      await who(A);
+      for (const t of ["peer_messages", "peer_profiles", "peer_memberships", "peer_reports", "peer_blocks"]) {
+        await rejects(() => c.query(`select * from public.${t}`), "42501");
+      }
+      await rejects(() => c.query("insert into public.peer_messages (room_id, user_id, body) values ('knees', $1, 'hi')", [A]), "42501");
+      const rooms = await c.query("select id from public.peer_rooms order by sort");
+      assert.equal(rooms.rowCount, 6);
+      assert.deepEqual(rooms.rows.map((r) => r.id), ["lower-back", "knees", "achilles-calves", "shins", "shoulders", "easy-days"], "no RED-S / illness / mental-strain rooms");
+    });
+    await as("anon", null, (c) => rejects(() => c.query("select public.peer_opt_in('Anon1', true)"), "42501"));
+  });
+
+  it("peer: opt-in (adult, safe handle) required; joining needs a matching recent pattern", async () => {
+    await peers(async (c, who) => {
+      await who(A);
+      await rejectsHint(() => c.query("select public.peer_join('lower-back')"), "not_opted_in");
+      await rejects(() => c.query("select public.peer_opt_in('Otter1', false)"), "23514");
+      await rejectsHint(() => c.query("select public.peer_opt_in('me@mail.com', true)"), "bad_handle");
+      await rejects(() => c.query("select public.peer_opt_in('x', true)"), "23514");
+      await c.query("select public.peer_opt_in('QuietOtter', true)");
+      const me = (await c.query("select * from public.peer_my_profile()")).rows[0];
+      assert.deepEqual([me.handle, me.eligible_rooms], ["QuietOtter", ["easy-days", "lower-back"]]);
+      await rejectsHint(() => c.query("select public.peer_join('knees')"), "not_eligible");
+      await c.query("select public.peer_join('lower-back')");
+      await who(B);
+      await c.query("select public.peer_opt_in('CalmHeron', true)");
+      await rejectsHint(() => c.query("select public.peer_join('lower-back')"), "not_eligible");
+      await c.query("select public.peer_join('easy-days')"); // red readiness band yesterday
+      await rejectsHint(() => c.query("select * from public.peer_room_messages('lower-back')"), "not_member");
+    });
+  });
+
+  it("peer: posts show handles only (never ids); links/emails/phones and long dumps refused", async () => {
+    await peers(async (c, who) => {
+      await who(A);
+      await c.query("select public.peer_opt_in('QuietOtter', true)");
+      await c.query("select public.peer_join('lower-back')");
+      await c.query("select public.peer_post('lower-back', '  Cat-cow and short walks helped me.  ')");
+      for (const bad of ["see https://x.io", "www.spam.com", "mail me a@b.co", "call +1 555 123 4567"]) {
+        await rejectsHint(() => c.query("select public.peer_post('lower-back', $1)", [bad]), "personal_info");
+      }
+      await rejectsHint(() => c.query("select public.peer_post('lower-back', $1)", ["x".repeat(801)]), "bad_length");
+      await rejectsHint(() => c.query("select public.peer_post('lower-back', '   ')"), "bad_length");
+      await who(C);
+      await c.query("select public.peer_opt_in('SteadyLark', true)");
+      await c.query("select public.peer_join('lower-back')");
+      const r = await c.query("select * from public.peer_room_messages('lower-back')");
+      assert.deepEqual(r.fields.map((f) => f.name), ["id", "handle", "body", "created_at", "mine"]);
+      assert.deepEqual([r.rows[0].handle, r.rows[0].body, r.rows[0].mine], ["QuietOtter", "Cat-cow and short walks helped me.", false]);
+      assert.ok(!JSON.stringify(r.rows).includes(A), "author id never returned");
+    });
+  });
+
+  it("peer: rate limit, report-to-hide (3 reports), block author, own-message rules", async () => {
+    await peers(async (c, who) => {
+      for (const [u, h] of [[A, "QuietOtter"], [C, "SteadyLark"], [P, "SlowFern"], [B, "CalmHeron"]] as const) {
+        await who(u);
+        await c.query("select public.peer_opt_in($1, true)", [h]);
+        if (u !== B) await c.query("select public.peer_join('lower-back')");
+      }
+      await who(A);
+      const ids: string[] = [];
+      for (let i = 0; i < 5; i++) ids.push((await c.query("select public.peer_post('lower-back', $1) as id", [`tip ${i}`])).rows[0].id);
+      await rejectsHint(() => c.query("select public.peer_post('lower-back', 'one more')"), "rate_limited");
+      await rejectsHint(() => c.query("select public.peer_report($1, 'spam')", [ids[0]]), "own_message");
+
+      await who(C);
+      await c.query("select public.peer_report($1, 'unsafe_advice', 'pushes training through pain')", [ids[0]]);
+      await c.query("select public.peer_report($1, 'unsafe_advice')", [ids[0]]); // duplicate: ignored
+      await who(P);
+      await c.query("select public.peer_report($1, 'unsafe_advice')", [ids[0]]);
+      // Make room for a 3rd reporter: B joins via direct membership (as if eligible earlier).
+      await admin.query("reset role");
+      await admin.query("insert into public.peer_memberships (room_id, user_id) values ('lower-back', $1)", [B]);
+      await admin.query("set local role authenticated");
+      await who(B);
+      await c.query("select public.peer_report($1, 'harassment')", [ids[0]]);
+      const visible = (await c.query("select body from public.peer_room_messages('lower-back')")).rows.map((r) => r.body);
+      assert.ok(!visible.includes("tip 0"), "hidden after 3 independent reports");
+      assert.equal(visible.length, 4);
+
+      await who(C);
+      await c.query("select public.peer_block_author($1)", [ids[1]]);
+      assert.equal((await c.query("select 1 from public.peer_room_messages('lower-back')")).rowCount, 0, "blocked author's messages gone for C");
+      await who(P);
+      assert.equal((await c.query("select 1 from public.peer_room_messages('lower-back')")).rowCount, 4, "but still visible to others");
+      await who(A);
+      await rejectsHint(() => c.query("select public.peer_block_author($1)", [ids[2]]), "own_message");
+      await c.query("select public.peer_delete_own($1)", [ids[2]]);
+      await who(P);
+      assert.equal((await c.query("select 1 from public.peer_room_messages('lower-back')")).rowCount, 3);
+    });
+  });
+
+  it("peer: memberships expire after 14 days; opting out deletes your messages and identity", async () => {
+    await peers(async (c, who) => {
+      await who(A);
+      await c.query("select public.peer_opt_in('QuietOtter', true)");
+      await c.query("select public.peer_join('lower-back')");
+      await c.query("select public.peer_post('lower-back', 'hello')");
+      await admin.query("reset role");
+      await admin.query("update public.peer_memberships set joined_at = now() - interval '15 days' where user_id = $1", [A]);
+      await admin.query("set local role authenticated");
+      await who(A);
+      await rejectsHint(() => c.query("select public.peer_post('lower-back', 'still here')"), "not_member");
+      await c.query("select public.peer_join('lower-back')"); // still matches: re-join works
+      await c.query("select public.peer_opt_out()");
+      await admin.query("reset role");
+      const left = await admin.query("select (select count(*) from public.peer_messages where user_id = $1)::int m, (select count(*) from public.peer_profiles where user_id = $1)::int p, (select count(*) from public.peer_memberships where user_id = $1)::int ms", [A]);
+      assert.deepEqual(left.rows[0], { m: 0, p: 0, ms: 0 });
+    });
+  });
+
+  it("account deletion cascades to wearable and peer data", async () => {
+    await admin.query("begin");
+    try {
+      await admin.query("insert into public.wearable_connections (user_id, provider, access_token_enc) values ($1, 'whoop', $2)", [C, ENC]);
+      await admin.query("insert into public.wearable_daily_metrics (user_id, date, provider, source_attribution) values ($1, '2026-12-20', 'whoop', 'WHOOP')", [C]);
+      await admin.query("insert into public.peer_profiles (user_id, handle, confirmed_adult) values ($1, 'SteadyLark', true)", [C]);
+      await admin.query("insert into public.peer_memberships (room_id, user_id) values ('knees', $1)", [C]);
+      await admin.query("insert into public.peer_messages (room_id, user_id, body) values ('knees', $1, 'hi')", [C]);
+      await admin.query("delete from auth.users where id = $1", [C]);
+      const r = await admin.query(`select
+        (select count(*) from public.wearable_connections where user_id = $1)::int +
+        (select count(*) from public.wearable_daily_metrics where user_id = $1)::int +
+        (select count(*) from public.peer_profiles where user_id = $1)::int +
+        (select count(*) from public.peer_memberships where user_id = $1)::int +
+        (select count(*) from public.peer_messages where user_id = $1)::int as n`, [C]);
+      assert.equal(r.rows[0].n, 0);
+    } finally {
+      await admin.query("rollback");
+    }
+  });
 });

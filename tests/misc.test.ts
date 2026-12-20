@@ -20,7 +20,7 @@ describe("check-in ↔ row mapping", () => {
     const ci = generateDemoData("2026-12-20").at(-1)!;
     const row = { ...checkInToInsert(ci), id: ci.id, user_id: "u", created_at: ci.createdAt, updated_at: ci.createdAt } as CheckInRow;
     const back = rowToCheckIn(row);
-    assert.deepEqual({ ...back }, { ...ci });
+    assert.deepEqual({ ...back }, { ...ci, sleepSource: "manual", restingHrSource: "manual", wearableProvider: null });
   });
   it("coerces numeric strings from PostgREST", () => {
     const ci = generateDemoData("2026-12-20")[0];

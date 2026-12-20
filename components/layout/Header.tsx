@@ -5,14 +5,19 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CircleUser, ClipboardCheck, House, LifeBuoy, Menu, Mountain, X } from "lucide-react";
 import { SupportDrawer } from "./SupportDrawer";
+import { OPEN_SUPPORT_EVENT } from "@/lib/ui/support";
 import { VibeSwitcher } from "./VibeSwitcher";
 import { useStore } from "@/lib/storage";
+import { isPeerRoomsEnabled, isSupabaseConfigured } from "@/lib/env";
+
+const PEER = isPeerRoomsEnabled && isSupabaseConfigured;
 
 const NAV = [
   { href: "/", label: "Dashboard" },
   { href: "/check-in", label: "Check-in" },
   { href: "/method", label: "How it works" },
   { href: "/pricing", label: "Pricing" },
+  ...(PEER ? [{ href: "/community", label: "Peer rooms" }] : []),
 ];
 
 const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -31,6 +36,11 @@ export function Header() {
   const account = { href: signedIn ? "/settings" : "/login", label: signedIn ? "Account" : "Sign in" };
 
   useEffect(() => setMenu(false), [pathname]);
+  useEffect(() => {
+    const open = () => setSupport(true);
+    window.addEventListener(OPEN_SUPPORT_EVENT, open);
+    return () => window.removeEventListener(OPEN_SUPPORT_EVENT, open);
+  }, []);
   useEffect(() => {
     if (!menu) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
@@ -53,7 +63,7 @@ export function Header() {
           {/* Desktop / tablet */}
           <nav aria-label="Main" className="hidden items-center gap-1 text-sm sm:flex">
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} aria-current={isActive(pathname, n.href) ? "page" : undefined} className={`${pill(isActive(pathname, n.href))} ${n.href === "/pricing" ? "hidden lg:inline-flex" : ""}`}>
+              <Link key={n.href} href={n.href} aria-current={isActive(pathname, n.href) ? "page" : undefined} className={`${pill(isActive(pathname, n.href))} ${n.href === "/pricing" || n.href === "/community" ? "hidden lg:inline-flex" : ""}`}>
                 {n.label}
               </Link>
             ))}
@@ -100,6 +110,7 @@ export function Header() {
                 { href: "/method", label: "How it works" },
                 { href: "/summary", label: "Coach / clinician summary" },
                 { href: "/pricing", label: "Pricing" },
+                ...(PEER ? [{ href: "/community", label: "Peer rooms" }] : []),
                 account,
               ].map((n) => (
                 <li key={n.href}>

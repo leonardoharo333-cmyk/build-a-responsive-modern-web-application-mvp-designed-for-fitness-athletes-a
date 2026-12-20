@@ -1,18 +1,21 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Activity, BedDouble, Bone, Check, Utensils } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Segmented } from "@/components/ui/Segmented";
 import { RangeField } from "@/components/ui/RangeField";
 import { Toggle } from "@/components/ui/Toggle";
-import { useCheckIns, useSettings, newId } from "@/lib/storage";
+import { mergeByDate, newId, useCheckIns, useSettings } from "@/lib/storage";
 import { setFlash } from "@/lib/flash";
 import { PERSONAS, type CheckInSection } from "@/lib/personas";
 import { longLabel, todayISO } from "@/lib/dates";
+import { SuggestedSession } from "@/components/dashboard/SuggestedSession";
 import { evaluateDay, ILLNESS_LABELS, JOINT_LABELS, sessionLoad } from "@/lib/readiness";
 import { pickScene, type SceneId } from "@/lib/imagery";
+import { useWearableMetrics } from "@/lib/wearables/client";
+import { applyPrefill, computePrefill, overrideSource, PROVIDER_LABEL } from "@/lib/wearables/baseline";
 import { SceneBanner } from "@/components/dashboard/SceneBanner";
 import type { CheckIn, Fueling, IllnessSymptom, JointKey, Modality } from "@/lib/types";
 
@@ -63,14 +66,33 @@ export default function CheckInPage() {
 
 function CheckInForm({ initial, isEdit, scene }: { initial: CheckIn; isEdit: boolean; scene: SceneId }) {
   const router = useRouter();
-  const { upsert, mode } = useCheckIns();
+  const { upsert, mode, checkIns } = useCheckIns();
   const [saving, setSaving] = useState(false);
   const { settings } = useSettings();
   const persona = PERSONAS[settings.vibe];
   const [ci, setCi] = useState<CheckIn>(initial);
   const [showSoreness, setShowSoreness] = useState(Object.values(initial.soreness).some((v) => v > 0));
 
-  const set = <K extends keyof CheckIn>(k: K, v: CheckIn[K]) => setCi((p) => ({ ...p, [k]: v }));
+  // Live preview: the same engine, run on your history plus this unsaved draft.
+  const preview = useMemo(() => evaluateDay(mergeByDate(checkIns ?? [], [ci]), ci.date), [checkIns, ci]);
+
+  // Wearable / import prefill: only on a new check-in, never over a value you've typed.
+  const { rows: metrics } = useWearableMetrics();
+  const prefill = useMemo(() => (metrics ? computePrefill(metrics, checkIns ?? [], ci.date) : null), [metrics, checkIns, ci.date]);
+  const touched = useRef({ sleep: isEdit, hr: isEdit });
+  const applied = useRef(false);
+  useEffect(() => {
+    if (!prefill || applied.current || isEdit) return;
+    applied.current = true;
+    setCi((p) => applyPrefill(p, prefill, touched.current));
+  }, [prefill, isEdit]);
+
+  const set = <K extends keyof CheckIn>(k: K, v: CheckIn[K]) =>
+    setCi((p) => {
+      if (k === "sleepHours") (touched.current.sleep = true), (p = { ...p, sleepSource: overrideSource(p.sleepSource) });
+      if (k === "restingHr") (touched.current.hr = true), (p = { ...p, restingHrSource: overrideSource(p.restingHrSource) });
+      return { ...p, [k]: v };
+    });
   const isRest = ci.modality === "rest";
 
   const setModality = (m: Modality) =>
@@ -124,6 +146,16 @@ function CheckInForm({ initial, isEdit, scene }: { initial: CheckIn; isEdit: boo
     recovery: (
         <Card>
           <CardHeader title="Recovery & fatigue" icon={<BedDouble className="h-5 w-5" />} />
+          {prefill && ci.wearableProvider && (
+            <p className="-mt-2 mb-4 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs text-muted" data-testid="wearable-prefill">
+              Prefilled from {PROVIDER_LABEL[prefill.provider]}
+              {ci.sleepSource === "wearable" && prefill.sleepDelta !== null && ` · sleep ${prefill.sleepDelta >= 0 ? "+" : "−"}${Math.abs(prefill.sleepDelta)} h vs your usual`}
+              {ci.restingHrSource === "wearable" && prefill.rhrDelta !== null && ` · resting HR ${prefill.rhrDelta >= 0 ? "+" : "−"}${Math.abs(prefill.rhrDelta)} bpm vs your usual`}
+              {ci.restingHrSource === "wearable" && prefill.rhrMapped && " (shown on your morning-check scale)"}
+              {(ci.sleepSource === "wearable_overridden" || ci.restingHrSource === "wearable_overridden") && " · you edited a value, so yours is used"}
+              . Edit anything that looks wrong.
+            </p>
+          )}
           <div className="space-y-5">
             <RangeField label="Sleep" min={3} max={11} step={0.25} value={ci.sleepHours} onChange={(v) => set("sleepHours", v)} format={(v) => `${v} h`} />
             <Segmented label="Sleep quality (1 = restless, 5 = deep)" options={SCALE5} value={ci.sleepQuality} onChange={(v) => set("sleepQuality", v)} />
@@ -229,6 +261,8 @@ function CheckInForm({ initial, isEdit, scene }: { initial: CheckIn; isEdit: boo
       {persona.checkInOrder.map((k) => (
         <Fragment key={k}>{sections[k]}</Fragment>
       ))}
+
+      <SuggestedSession ev={preview} restDayPermission={settings.restDayPermission} preview />
 
       <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-ink/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-card sm:border">
         <span className="text-xs text-faint">

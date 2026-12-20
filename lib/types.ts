@@ -30,7 +30,17 @@ export interface CheckIn {
   restDayGuilt: boolean;
   illness: IllnessSymptom[];
   createdAt: string;
+  /** Where sleepHours came from. Missing = typed in by hand. */
+  sleepSource?: ValueSource;
+  /** Where restingHr came from. Missing = typed in by hand. */
+  restingHrSource?: ValueSource;
+  /** Wearable that supplied a prefilled value, if any. */
+  wearableProvider?: WearableProvider | null;
 }
+
+/** "wearable_overridden": prefilled from a wearable, then edited by the user (the user's number wins). */
+export type ValueSource = "manual" | "wearable" | "wearable_overridden";
+export type WearableProvider = "oura" | "whoop" | "apple_health" | "manual_import";
 
 export interface Settings {
   /** Manually switch on Content-Safe / Rest-Day Permission mode regardless of status. */

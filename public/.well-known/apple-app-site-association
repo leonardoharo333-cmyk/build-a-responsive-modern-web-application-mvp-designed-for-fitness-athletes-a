@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID0000.com.example.steady"],
+        "components": [
+          { "/": "/auth/*", "comment": "Magic links open in the app" },
+          { "/": "/check-in", "comment": "Reminder deep link" },
+          { "/": "/api/wearables/*/callback", "comment": "OAuth return" }
+        ]
+      }
+    ]
+  },
+  "webcredentials": { "apps": ["TEAMID0000.com.example.steady"] }
+}

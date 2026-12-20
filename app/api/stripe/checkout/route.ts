@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { siteOrigin } from "@/lib/env";
+import { COACH_FOR_SALE, siteOrigin } from "@/lib/env";
 import { jsonError, requireUserProfile } from "@/lib/api/auth";
 import { getStripe, priceIds } from "@/lib/stripe/server";
 import { ENTITLED_STATUSES } from "@/lib/entitlement";
@@ -17,6 +17,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => ({}))) as { tier?: string };
   const tier = body.tier === "coach" ? "coach" : "plus";
+  if (tier === "coach" && !COACH_FOR_SALE) return jsonError(400, "The coach plan isn't available yet.");
   const price = priceIds()[tier];
   if (!price) return jsonError(400, tier === "coach" ? "The coach plan isn't available yet." : "No price configured.");
 
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
   const origin = siteOrigin(request);
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
+    // Required: tax/VAT jurisdiction and card-fraud checks need a billing address.
+    billing_address_collection: "required",
     customer,
     client_reference_id: user.id,
     line_items: [{ price, quantity: 1 }],

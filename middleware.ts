@@ -38,5 +38,5 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // Skip static assets and machine-to-machine endpoints (webhook verifies its own signature; cron uses a secret).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/stripe/webhook|api/reminders|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/stripe/webhook|api/reminders|api/wearables/webhook|manifest.webmanifest|\\.well-known|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

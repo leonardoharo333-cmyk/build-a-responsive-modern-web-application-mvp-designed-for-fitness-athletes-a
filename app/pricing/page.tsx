@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, HeartPulse, Users } from "lucide-react";
 import { Card } from "@/components/ui/Card";
-import { isStripeConfigured } from "@/lib/env";
+import { COACH_FOR_SALE, isStripeConfigured } from "@/lib/env";
 import { plusPriceLabel } from "@/lib/stripe/price";
 import { PlanButton } from "./PlanButton";
 
@@ -61,7 +61,7 @@ const FAQ: { q: string; a: string }[] = [
 
 export default async function PricingPage() {
   const billing = isStripeConfigured();
-  const coachAvailable = billing && Boolean(process.env.STRIPE_COACH_PRICE_ID);
+  const coachAvailable = COACH_FOR_SALE && billing && Boolean(process.env.STRIPE_COACH_PRICE_ID);
   const { label: price } = await plusPriceLabel();
 
   return (

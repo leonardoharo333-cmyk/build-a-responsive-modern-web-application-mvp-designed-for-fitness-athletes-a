@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertCircle, KeyRound, Mail } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { StreakMilestoneFromStore } from "@/components/dashboard/StreakMilestone";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safeRedirect";
 import { countGuestCheckIns, setImportOnSignIn, useStore } from "@/lib/storage";
@@ -139,7 +140,9 @@ export function LoginForm() {
   };
 
   return (
-    <Card className="mx-auto max-w-md">
+    <div className="mx-auto max-w-md space-y-3">
+    <StreakMilestoneFromStore />
+    <Card>
       <h1 className="font-display text-2xl tracking-tight">{step === "email" ? "Sign in or create an account" : "Check your email"}</h1>
 
       {error && (
@@ -228,5 +231,6 @@ export function LoginForm() {
         <p className="mt-5 text-xs text-faint">You don&apos;t need an account to check in. It&apos;s for syncing, reminders and billing.</p>
       )}
     </Card>
+    </div>
   );
 }
