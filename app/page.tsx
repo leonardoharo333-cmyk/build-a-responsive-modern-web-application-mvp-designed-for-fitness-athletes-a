@@ -4,6 +4,8 @@ import Link from "next/link";
 import { ClipboardCheck, Mountain } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { DemoControls } from "@/components/dashboard/DemoControls";
+import { DeloadPlanner } from "@/components/dashboard/DeloadPlanner";
+import { PlanBar } from "@/components/dashboard/PlanBar";
 import { EditorialDashboard } from "@/components/dashboard/vibes/EditorialDashboard";
 import { IronDashboard } from "@/components/dashboard/vibes/IronDashboard";
 import { RoadDashboard } from "@/components/dashboard/vibes/RoadDashboard";
@@ -35,6 +37,8 @@ export default function DashboardPage() {
 
   if (!model.data) {
     return (
+      <div className="space-y-4">
+      <PlanBar model={model} showWindow={false} />
       <Card className="mx-auto max-w-xl py-10 text-center">
         <Mountain className="mx-auto h-10 w-10 text-fg" aria-hidden />
         <h1 className="mt-4 font-display text-3xl tracking-tight">Train hard. Recover on purpose.</h1>
@@ -47,23 +51,28 @@ export default function DashboardPage() {
             <ClipboardCheck className="h-4 w-4" aria-hidden />
             Start today&apos;s check-in
           </Link>
-          <DemoControls hasData={false} />
+          {model.mode === "demo" && <DemoControls hasData={false} />}
         </div>
       </Card>
+      </div>
     );
   }
 
   const Layout = LAYOUTS[model.persona.id];
   return (
     <div className="space-y-4">
+      <PlanBar model={model} />
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <DemoControls hasData />
+        {model.mode === "demo" && <DemoControls hasData />}
         <Link href="/check-in" className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent hover:opacity-90">
           <ClipboardCheck className="h-4 w-4" aria-hidden />
           {model.data.hasToday ? "Edit check-in" : "Check in"}
         </Link>
       </div>
       <Layout model={{ ...model, data: model.data }} onRestDayPermission={(v) => update({ restDayPermission: v })} />
+      {model.contentSafe && (
+        <DeloadPlanner ev={model.data.current} persona={model.persona.id} enabled={model.entitlement.features.contentPlanner} />
+      )}
     </div>
   );
 }

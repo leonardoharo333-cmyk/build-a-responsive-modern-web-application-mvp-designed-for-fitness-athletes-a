@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function Footer() {
   return (
-    <footer className="mt-12 border-t border-line">
+    <footer className="mt-12 border-t border-line print:hidden">
       <div className="mx-auto max-w-6xl px-4 py-6 text-xs leading-relaxed text-faint sm:px-6">
         <p>
           Steady provides training-load and recovery <em>awareness</em> only. It does not diagnose overtraining syndrome,
@@ -11,7 +11,18 @@ export function Footer() {
           <Link href="/method" className="underline hover:text-muted">
             How it works
           </Link>
-          . Your data stays in this browser (localStorage).
+          . Signed out, your check-ins stay in this browser; signed in on Plus or the trial, they sync to your account.
+        </p>
+        <p className="mt-2 flex flex-wrap gap-x-4">
+          <Link href="/pricing" className="underline hover:text-muted">
+            Pricing
+          </Link>
+          <Link href="/summary" className="underline hover:text-muted">
+            Coach / clinician summary
+          </Link>
+          <Link href="/settings" className="underline hover:text-muted">
+            Account
+          </Link>
         </p>
       </div>
     </footer>

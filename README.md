@@ -45,6 +45,14 @@ Three selectable themes, each with its own layout, card density, copy and check-
 
 **Soften on Red/Yellow** shifts to a calmer palette. Independently of any setting, a Yellow or Red day always turns on content-safe mode and hides every streak counter.
 
+## Accounts, plans and billing
+
+Without any env vars Steady runs in **demo mode** (browser storage only). Add Supabase, Stripe
+and Resend to get sign-in, synced history, Plus billing and reminders. See
+[docs/SETUP.md](docs/SETUP.md) for setup and the exact free/paid split. The safety core
+(check-in, readiness, all flags, Rest-Day Permission, streak pausing, `/method`, Support) is
+free and never paywalled.
+
 ## Stack
 
 Next.js 15 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Recharts, Lucide icons.

@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { addDays, todayISO } from "./dates";
 import { PERSONAS, type Persona } from "./personas";
 import { checkInStreak, evaluateDay, evaluateRange } from "./readiness";
-import { useCheckIns, useSettings } from "./storage";
+import { useCheckIns, useSettings, useStore, type SyncMode } from "./storage";
+import { historyDaysFor, type Entitlement } from "./entitlement";
+import { readHistoryPref, writeHistoryPref } from "./flash";
 import type { DayEvaluation, Settings } from "./types";
 
 export interface DashboardModel {
@@ -12,6 +14,11 @@ export interface DashboardModel {
   ready: boolean;
   persona: Persona;
   settings: Settings;
+  entitlement: Entitlement;
+  mode: SyncMode;
+  /** Days shown in trends. Free: always 7. The engine itself always uses all stored data. */
+  historyDays: number;
+  setHistoryDays: (days: number) => void;
   data: null | {
     hasToday: boolean;
     current: DayEvaluation;
@@ -31,6 +38,14 @@ export interface DashboardModel {
 export function useDashboard(): DashboardModel {
   const { checkIns } = useCheckIns();
   const { settings } = useSettings();
+  const { entitlement, mode } = useStore();
+  const [requested, setRequested] = useState(28);
+  useEffect(() => setRequested(readHistoryPref()), []);
+  const historyDays = historyDaysFor(entitlement, requested);
+  const setHistoryDays = (d: number) => {
+    setRequested(d);
+    writeHistoryPref(d);
+  };
 
   const data = useMemo(() => {
     if (!checkIns?.length) return null;
@@ -42,7 +57,8 @@ export function useDashboard(): DashboardModel {
     return {
       hasToday,
       current: evaluateDay(checkIns, focusDate),
-      trend: evaluateRange(checkIns, today, 14),
+      // Display window only: evaluateRange still reads the full history for ACWR / baselines.
+      trend: evaluateRange(checkIns, today, historyDays),
       streak: checkInStreak(checkIns, today),
       week: {
         checkIns: week.length,
@@ -51,13 +67,17 @@ export function useDashboard(): DashboardModel {
         load: week.reduce((a, c) => a + c.durationMin * c.rpe, 0),
       },
     };
-  }, [checkIns]);
+  }, [checkIns, historyDays]);
 
   const alert = data ? data.current.status !== "green" : false;
   return {
     ready: checkIns !== null,
     persona: PERSONAS[settings.vibe],
     settings,
+    entitlement,
+    mode,
+    historyDays,
+    setHistoryDays,
     data,
     contentSafe: settings.restDayPermission || alert,
     soft: settings.softenOnAlert && alert,

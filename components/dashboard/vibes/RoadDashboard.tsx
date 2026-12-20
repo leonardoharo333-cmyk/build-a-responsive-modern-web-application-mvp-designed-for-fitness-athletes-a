@@ -90,7 +90,7 @@ export function RoadDashboard({ model, onRestDayPermission }: VibeLayoutProps) {
       </div>
 
       <FlagList flags={ev.flags} persona={persona} variant="cards" />
-      <TrendCharts days={data.trend} order={persona.chartOrder} featured title="Recovery trends · 14 days" />
+      <TrendCharts days={data.trend} order={persona.chartOrder} featured title={`Recovery trends · ${data.trend.length} days`} />
     </div>
   );
 }

@@ -55,7 +55,7 @@ export function EditorialDashboard({ model, onRestDayPermission }: VibeLayoutPro
 
       <ContentPlan persona={persona} contentSafe={contentSafe} manual={settings.restDayPermission && ev.status === "green"} variant="editorial" />
       <FlagList flags={ev.flags} persona={persona} variant="editorial" />
-      <TrendCharts days={data.trend} order={persona.chartOrder} title="The fortnight in review" />
+      <TrendCharts days={data.trend} order={persona.chartOrder} title={data.trend.length === 7 ? "The week in review" : `The last ${data.trend.length} days in review`} />
     </article>
   );
 }

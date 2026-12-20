@@ -8,6 +8,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { RangeField } from "@/components/ui/RangeField";
 import { Toggle } from "@/components/ui/Toggle";
 import { useCheckIns, useSettings, newId } from "@/lib/storage";
+import { setFlash } from "@/lib/flash";
 import { PERSONAS, type CheckInSection } from "@/lib/personas";
 import { longLabel, todayISO } from "@/lib/dates";
 import { ILLNESS_LABELS, JOINT_LABELS, sessionLoad } from "@/lib/readiness";
@@ -57,7 +58,8 @@ export default function CheckInPage() {
 
 function CheckInForm({ initial, isEdit }: { initial: CheckIn; isEdit: boolean }) {
   const router = useRouter();
-  const { upsert } = useCheckIns();
+  const { upsert, mode } = useCheckIns();
+  const [saving, setSaving] = useState(false);
   const { settings } = useSettings();
   const persona = PERSONAS[settings.vibe];
   const [ci, setCi] = useState<CheckIn>(initial);
@@ -77,9 +79,13 @@ function CheckInForm({ initial, isEdit }: { initial: CheckIn; isEdit: boolean })
   const toggleIllness = (s: IllnessSymptom) =>
     set("illness", ci.illness.includes(s) ? ci.illness.filter((x) => x !== s) : [...ci.illness, s]);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    upsert({ ...ci, createdAt: new Date().toISOString() });
+    if (saving) return;
+    setSaving(true);
+    // Never blocked by billing: a refused or failed cloud write lands on this device instead.
+    const result = await upsert({ ...ci, createdAt: new Date().toISOString() });
+    setFlash(result.note);
     router.push("/");
   };
 
@@ -219,10 +225,13 @@ function CheckInForm({ initial, isEdit }: { initial: CheckIn; isEdit: boolean })
       ))}
 
       <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t border-line bg-ink/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-card sm:border">
-        <span className="text-xs text-faint">Saved to this browser only.</span>
+        <span className="text-xs text-faint">
+          {mode === "cloud" ? "Syncs to your account." : mode === "cloud-readonly" ? "Saves on this device (free plan)." : "Saved to this browser only."}
+        </span>
         <button
           type="submit"
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-on-accent hover:opacity-90"
+          disabled={saving}
+          className="inline-flex disabled:opacity-60 items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-on-accent hover:opacity-90"
         >
           <Check className="h-4 w-4" aria-hidden />
           {isEdit ? "Update check-in" : "Save check-in"}

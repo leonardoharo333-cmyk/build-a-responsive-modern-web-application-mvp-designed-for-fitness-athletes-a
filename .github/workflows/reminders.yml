@@ -1,0 +1,38 @@
+# Hourly trigger for check-in reminders. Each user's reminder fires in the hour after their
+# chosen local time, so the job must run hourly. (Vercel Hobby crons run once a day only;
+# on Vercel Pro you can use a vercel.json cron instead and delete this workflow.)
+#
+# Repository secrets needed: SITE_URL (e.g. https://steady.example.com) and CRON_SECRET.
+# The job does nothing until both are set.
+name: Daily check-in reminders
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report who would get a reminder, without sending"
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the reminder endpoint
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "SITE_URL / CRON_SECRET secrets not set; skipping."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_URL/api/reminders/daily?dryRun=$DRY_RUN"

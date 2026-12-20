@@ -70,7 +70,7 @@ export function IronDashboard({ model, onRestDayPermission }: VibeLayoutProps) {
         <Counters persona={persona} data={data} contentSafe={contentSafe} restDayPermission={settings.restDayPermission} onToggle={onRestDayPermission} compact />
       </div>
 
-      <TrendCharts days={data.trend} order={persona.chartOrder} featured title="14-day log" />
+      <TrendCharts days={data.trend} order={persona.chartOrder} featured title={`${data.trend.length}-day log`} />
     </div>
   );
 }

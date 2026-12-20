@@ -41,3 +41,26 @@ input[type="range"] { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Print: every vibe prints as dark ink on white paper (dark themes would otherwise print light text). */
+@media print {
+  html,
+  html[data-vibe] {
+    --ink: #ffffff !important;
+    --surface: #ffffff !important;
+    --surface-2: #f3f3f3 !important;
+    --line: #c8c8c8 !important;
+    --fg: #111111 !important;
+    --muted: #3d3d3d !important;
+    --faint: #5c5c5c !important;
+    color-scheme: light;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}
